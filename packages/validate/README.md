@@ -79,6 +79,8 @@ Multiple validators can be used on a single field. Custom validators can be adde
     - [Remote](#remote)
   - [Errors](#errors)
     - [Error message container](#error-message-container)
+    - [Class names](#class-names)
+    - [Real-time validation](#real-time-validation)
     - [Error messages](#error-messages)
     - [Error summary](#error-summary)
       - [Rendering into your own element](#rendering-into-your-own-element)
@@ -303,6 +305,49 @@ A `role` or `aria-live` attribute you add to a server error container is left as
 
 If this element is not present a span is appended to the label for the field with the className `.error-message`.
 
+### Class names
+The classes added when there is an error can be changed with the `classNames` option, e.g. to use a design system's styles without copying them. Any that aren't passed keep their default:
+
+| Key | Added to | Default |
+| --- | --- | --- |
+| `errorMessage` | the error message container, while it has an error | `error-message` |
+| `field` | each field in an invalid group | none |
+| `container` | the element returned by `errorContainer` for each field in an invalid group | `is--invalid` |
+| `errorSummary` | the error summary, unless `errorSummaryId` is used | `error-summary` |
+| `errorSummaryTitle` | the error summary heading | `error-summary__title` |
+| `errorSummaryList` | the error summary list | `error-summary__list` |
+
+Each is a string, which can hold several class names separated by spaces. `field` can also be a function that is passed the field and returns a string, for fields that need different classes.
+
+`errorContainer` is a function that is passed a field and returns the element to add the `container` class to, or nothing to skip it. The default is the field's parent.
+
+For example, for the Scottish Government Design System:
+```
+validate('form', {
+    errorSummary: true,
+    errorContainer: field => field.closest('.ds_question'),
+    classNames: {
+        errorMessage: 'ds_question__error-message',
+        field: field => ({ radio: '', checkbox: '', file: 'ds_file-upload__input--error' })[field.type] ?? 'ds_input--error',
+        container: 'ds_question--error',
+        errorSummary: 'ds_error-summary',
+        errorSummaryTitle: 'ds_error-summary__title',
+        errorSummaryList: 'ds_error-summary__list'
+    }
+});
+```
+
+A field in more than one group (e.g. a date's day, month and year), or a container holding several, stays marked as invalid until all of those groups are valid.
+
+
+### Real-time validation
+Nothing is validated until the form is first submitted. If that submit has errors, fields are then re-validated as they change, so errors are removed as they are fixed and new ones are shown.
+
+To only validate on submit, set the `realTimeValidation` option to `false`:
+```
+validate('form', { realTimeValidation: false });
+```
+Errors, and the error summary, then stay as they are until the form is next submitted or reset. `validateGroup` and `removeGroup` still update them.
 
 ### Error messages
 Error messages are extracted from data-val-[validator-type] data attributes.
@@ -337,7 +382,7 @@ With the `errorSummary` option enabled, an error summary is rendered immediately
 - During real-time validation (and `validateGroup` or `removeGroup`), errors that are fixed are removed from the summary, and the summary is removed once none remain. If focus is on a link that is removed it moves to the next link, or to the form when the summary is removed. The summary isn't otherwise changed, as changing an alert's content re-announces it: new errors and changed messages are shown inline, and in the summary on the next submit
 - The summary is removed when the form is submitted without errors, reset, or the instance is destroyed
 
-A server-rendered summary immediately before the form, with the `error-summary` class, is taken over: it's replaced on submit and removed on reset, and its links to a field in a validation group are removed when that group is fixed.
+A server-rendered summary immediately before the form, with the `error-summary` class (or the `classNames.errorSummary` option), is taken over: it's replaced on submit and removed on reset, and its links to a field in a validation group are removed when that group is fixed.
 
 By default the summary is placed before the form, so put the form at the top of the page's main content (below any back link or breadcrumbs) for the summary to be where users expect it, or use the `errorSummaryId` option to place it elsewhere (see below). Consider also prefixing the page `<title>` with "Error: " when there are errors.
 
@@ -393,13 +438,23 @@ Pressing Enter in a field submits the form with its first submit button in docum
 {
     preSubmitHook: undefined, // optional function, called on validation pass before the form is submitted, with the submit button that was used, if any; if it throws, the form is not submitted
     submit: undefined, // optional function; when provided it is called instead of form.submit() (e.g. for async submissions), with the submit button that was used, if any
+    realTimeValidation: true, // after a submit with errors, re-validate fields as they change; false leaves errors as they are until the next submit, see Real-time validation
     errorSummary: false, // render an error summary on submit, before the form or inside the errorSummaryId element, see Error summary
     errorSummaryTitle: 'There is a problem', // the error summary heading
-    errorSummaryId: undefined // id of an element to render the error summary into, instead of before the form; requires errorSummary, see Error summary
+    errorSummaryId: undefined, // id of an element to render the error summary into, instead of before the form; requires errorSummary, see Error summary
+    errorContainer: field => field.parentNode, // function returning the element to add the container class name to, see Class names
+    classNames: { // classes added when there is an error, see Class names
+        errorMessage: 'error-message',
+        field: '', // or a function that is passed the field
+        container: 'is--invalid',
+        errorSummary: 'error-summary',
+        errorSummaryTitle: 'error-summary__title',
+        errorSummaryList: 'error-summary__list'
+    }
 }
 ```
 
-Any options passed are merged over these defaults.
+Any options passed are merged over these defaults, including each of the `classNames`.
 
 ## API
 

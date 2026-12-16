@@ -1,4 +1,44 @@
 import { DOTNET_CLASSNAMES, TOKENS, SUBMITTER_OVERRIDES } from '../constants/index.js';
+import defaults from '../defaults/index.js';
+
+/**
+ * The class names for part of the error markup, from the classNames option or its default
+ *
+ * @param state [Object, validation state]
+ * @param key [String] a key of the classNames option
+ * @param field [DOM node] passed to the option if it is a function
+ *
+ * @returns [Array] of class names, as an option can hold several separated by spaces
+ */
+export const getClassNames = (state, key, field) => {
+    const custom = state.settings && state.settings.classNames && state.settings.classNames[key];
+    const option = custom === undefined || custom === null ? defaults.classNames[key] : custom;
+    const value = typeof option === 'function' ? option(field) : option;
+    return (value || '').split(/\s+/).filter(Boolean);
+};
+
+/**
+ * The element that is given the container class name for a field, from the errorContainer option or its default
+ *
+ * @param state [Object, validation state]
+ * @param field [DOM node]
+ *
+ * @returns [DOM node|null|undefined]
+ */
+const getErrorContainer = (state, field) => ((state.settings && state.settings.errorContainer) || defaults.errorContainer)(field);
+
+/**
+ * The fields of every other group that has an error rendered. A field can be in several groups, and a container
+ * can hold several, so clearing one group must not clear what another still needs
+ *
+ * @param state [Object, validation state]
+ * @param groupName [String] the group to leave out
+ *
+ * @returns [Set] of DOM nodes
+ */
+const otherInvalidFields = (state, groupName) => new Set(Object.keys(state.errors || {})
+    .filter(name => name !== groupName && state.groups[name])
+    .reduce((acc, name) => acc.concat(state.groups[name].fields), []));
 
 /**
  * Hypertext DOM factory function
@@ -26,15 +66,16 @@ export const h = (nodeName, attributes, text) => {
  * 
  * @param group [Object, vaidation group] 
  * @param msg [String] The error message
+ * @param classNames [Array] The class names that show the container as an error
  * 
  * @returns node [Text node]
  * 
  */
-export const createErrorTextNode = (group, msg) => {
+export const createErrorTextNode = (group, msg, classNames = [ DOTNET_CLASSNAMES.ERROR ]) => {
 
     let node = document.createTextNode(msg);
     group.serverErrorNode.classList.remove(DOTNET_CLASSNAMES.VALID);
-    group.serverErrorNode.classList.add(DOTNET_CLASSNAMES.ERROR);
+    group.serverErrorNode.classList.add(...classNames);
     
     return group.serverErrorNode.appendChild(node);
 };
@@ -94,7 +135,7 @@ export const clearError = groupName => state => {
     const { serverErrorNode } = state.groups[groupName];
     if (serverErrorNode) {
         serverErrorNode.innerHTML = '';
-        serverErrorNode.classList.remove(DOTNET_CLASSNAMES.ERROR);
+        serverErrorNode.classList.remove(...getClassNames(state, 'errorMessage'));
         serverErrorNode.classList.add(DOTNET_CLASSNAMES.VALID);
     } else {
         const errorNode = findErrorContainer(state.groups[groupName]);
@@ -102,10 +143,16 @@ export const clearError = groupName => state => {
     }
 
     const describedbyid = serverErrorNode ? serverErrorNode.id : clientErrorId(state.groups[groupName]);
+    const stillInvalid = otherInvalidFields(state, groupName);
+    const invalidContainers = new Set(Array.from(stillInvalid, field => getErrorContainer(state, field)));
 
     state.groups[groupName].fields.forEach(field => {
-        field.parentNode.classList.remove('is--invalid');
-        field.removeAttribute('aria-invalid');
+        const container = getErrorContainer(state, field);
+        if (container && !invalidContainers.has(container)) container.classList.remove(...getClassNames(state, 'container'));
+        if (!stillInvalid.has(field)) {
+            field.classList.remove(...getClassNames(state, 'field', field));
+            field.removeAttribute('aria-invalid');
+        }
 
         //remove only this error's id from aria-describedby, preserving any others.
         //Token-based so it works whether the id is first, last, only, or amongst others.
@@ -178,16 +225,17 @@ export const updateMessageValues = (state, groupName) => {
 export const renderError = groupName => state => {
     const msg = updateMessageValues(state, groupName);
     const { serverErrorNode } = state.groups[groupName];
+    const messageClassNames = getClassNames(state, 'errorMessage');
     let errorContainer = findErrorContainer(state.groups[groupName]);
 
     //Only rewrite the message when it has changed: real-time validation runs on every keystroke, and replacing
     //identical text each time is needless DOM churn (and re-announces it if an author has made the container live)
-    if (!errorContainer || !errorContainer.classList.contains(DOTNET_CLASSNAMES.ERROR) || errorContainer.textContent !== msg) {
+    if (!errorContainer || !messageClassNames.every(name => errorContainer.classList.contains(name)) || errorContainer.textContent !== msg) {
         //clear any error currently rendered for this group first (idempotent) so a re-render can't duplicate it
         clearError(groupName)(state);
 
         if (serverErrorNode) {
-            createErrorTextNode(state.groups[groupName], msg);
+            createErrorTextNode(state.groups[groupName], msg, messageClassNames);
         } else {
             //No server error node found, so attempt to render inside the label.  If no label found, log error to console.
             const label = findLabel(state.groups[groupName]);
@@ -196,12 +244,14 @@ export const renderError = groupName => state => {
                 console.error(`No matching HTML label or server error node found for validation group: ${groupName}. Error message: '${msg}' cannot be displayed. Form will not be submitted.`);
                 return;
             }
-            errorContainer = label.parentNode.insertBefore(h('span', { class: DOTNET_CLASSNAMES.ERROR, id: clientErrorId(state.groups[groupName]) }, msg), label.nextSibling);
+            errorContainer = label.parentNode.insertBefore(h('span', { class: messageClassNames.join(' '), id: clientErrorId(state.groups[groupName]) }, msg), label.nextSibling);
         }
     }
 
     state.groups[groupName].fields.forEach(field => {
-        field.parentNode.classList.add('is--invalid');
+        const container = getErrorContainer(state, field);
+        if (container) container.classList.add(...getClassNames(state, 'container'));
+        field.classList.add(...getClassNames(state, 'field', field));
         field.setAttribute('aria-invalid', 'true');
         if (!field.hasAttribute('aria-describedby') || !hasAriaDescribedbyValue(field, errorContainer.getAttribute('id'))) {
             field.setAttribute('aria-describedby', (field.hasAttribute('aria-describedby')

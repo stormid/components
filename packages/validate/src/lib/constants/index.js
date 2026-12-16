@@ -74,13 +74,13 @@ export const DOTNET_ADAPTORS = [
     'remote'//should be last
 ];
 
-//classNames added/updated on .NET MVC error message span
+//classNames added/updated on .NET MVC error message span. ERROR is the default for the classNames.errorMessage option
 export const DOTNET_CLASSNAMES = {
     VALID: 'field-validation-valid',
     ERROR: 'error-message'
 };
 
-//classNames of the error summary
+//default classNames of the error summary, see the classNames option
 export const ERROR_SUMMARY_CLASSNAMES = {
     SUMMARY: 'error-summary',
     TITLE: 'error-summary__title',
