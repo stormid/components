@@ -20,9 +20,14 @@ import { updateErrorSummary } from '../dom/error-summary.js';
  * 
  * An invalid validityState dispatches the validation error object to the store to update state and render
  * the error; a valid one clears any error the group has
+ *
+ * Does nothing if the realTimeValidation option is false: errors then only change on submit, or via the API
  * 
  */
 export const initRealTimeValidation = store => {
+    const { settings } = store.getState();
+    if (settings && settings.realTimeValidation === false) return;
+
     const handler = groupName => () => {
         //the current error stays in place until the new result is known (rather than being cleared up front),
         //so that renderError can leave an unchanged message alone instead of re-rendering it on every keystroke

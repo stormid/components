@@ -1,7 +1,6 @@
-import { h, focusFirstInvalidField, updateMessageValues } from './index.js';
+import { h, focusFirstInvalidField, updateMessageValues, getClassNames } from './index.js';
 import { isCheckable, isMessage } from '../validator/utils.js';
 import defaults from '../defaults/index.js';
-import { ERROR_SUMMARY_CLASSNAMES } from '../constants/index.js';
 
 //each form's summary and its items, keyed by group name. Held here rather than in state so the reducers
 //don't track DOM nodes; a WeakMap so a form that is removed from the document isn't kept alive
@@ -198,7 +197,9 @@ export const adoptErrorSummary = state => {
         return;
     }
     const node = state.form.previousElementSibling;
-    if (!node || !node.classList.contains(ERROR_SUMMARY_CLASSNAMES.SUMMARY)) return;
+    const classNames = getClassNames(state, 'errorSummary');
+    //with no class name to identify it by, whatever is before the form can't be assumed to be a summary
+    if (!node || !classNames.length || !classNames.every(name => node.classList.contains(name))) return;
     summaries.set(state.form, { node, items: adoptItems(state, node) });
 };
 
@@ -228,7 +229,7 @@ export const renderErrorSummary = state => {
         title = defaults.errorSummaryTitle;
     }
 
-    const list = h('ul', { class: ERROR_SUMMARY_CLASSNAMES.LIST });
+    const list = h('ul', { class: getClassNames(state, 'errorSummaryList').join(' ') });
     const items = new Map();
 
     invalidGroups.forEach(groupName => {
@@ -245,7 +246,7 @@ export const renderErrorSummary = state => {
     });
 
     const alert = h('div', { role: 'alert' });
-    alert.appendChild(h('h2', { class: ERROR_SUMMARY_CLASSNAMES.TITLE }, title));
+    alert.appendChild(h('h2', { class: getClassNames(state, 'errorSummaryTitle').join(' ') }, title));
     alert.appendChild(list);
     if (container) {
         //removeErrorSummary has emptied it, unless it was never rendered into (e.g. on the first submit)
@@ -255,7 +256,7 @@ export const renderErrorSummary = state => {
         summaries.set(state.form, { node: container, items, container: true });
         return;
     }
-    const node = h('div', { class: ERROR_SUMMARY_CLASSNAMES.SUMMARY });
+    const node = h('div', { class: getClassNames(state, 'errorSummary').join(' ') });
     node.appendChild(alert);
     state.form.parentNode.insertBefore(node, state.form);
     summaries.set(state.form, { node, items });
